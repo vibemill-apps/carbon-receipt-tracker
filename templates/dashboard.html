@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Carbon Offset Planner</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <header>
+        <h1>🌱 Carbon Offset Planner</h1>
+        <nav>
+            <span>Welcome, {{ current_user.username }}!</span>
+            <a href="{{ url_for('dashboard') }}">Dashboard</a>
+            <a href="{{ url_for('logout') }}">Logout</a>
+        </nav>
+    </header>
+    <div class="container">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="flash {{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <!-- Add Purchases Form -->
+        <section class="purchase-form">
+            <h2>📋 Generate New Offset Plan</h2>
+            <p>Paste your receipt or credit card statement below. We'll estimate your carbon footprint and suggest personalized actions.</p>
+            <form method="POST" action="{{ url_for('dashboard') }}">
+                {{ form.hidden_tag() }}
+                <div>
+                    {{ form.purchases_text.label }}<br>
+                    {{ form.purchases_text(rows=8, style='width:100%;') }}<br>
+                    {% for error in form.purchases_text.errors %}
+                        <span class="error">{{ error }}</span>
+                    {% endfor %}
+                </div>
+                <div>{{ form.submit(class='btn-primary') }}</div>
+            </form>
+        </section>
+
+        {% if share_text is defined %}
+        <!-- Shareable Card -->
+        <section class="share-card">
+            <h2>📢 Share Your Weekly Action Card</h2>
+            <pre>{{ share_text }}</pre>
+            <button onclick="copyText()">Copy to Clipboard</button>
+            <a href="{{ url_for('view_plan', plan_id=plan_id) }}" class="btn-secondary">Back to Plan</a>
+        </section>
+        <script>
+            function copyText() {
+                const text = document.querySelector('.share-card pre').innerText;
+                navigator.clipboard.writeText(text).then(() => alert('Copied! Share it with friends.'));
+            }
+        </script>
+        {% endif %}
+
+        {% if plan_detail is defined %}
+        <!-- Single Plan Detail -->
+        <section class="plan-detail">
+            <h2>Plan: Week of {{ plan_detail.week_start }}</h2>
+            <p>Total Footprint: <strong>{{ plan_detail.total_footprint }} kg CO2</strong>  |  Created: {{ plan_detail.created_at.strftime('%Y-%m-%d') }}</p>
+            <ul class="actions-list">
+                {% for action in plan_detail.actions %}
+                <li class="action-item {{ 'completed' if action.completed else '' }}">
+                    <form method="POST" action="{{ url_for('toggle_action', action_id=action.id) }}" class="toggle-form">
+                        <button type="submit" class="toggle-btn">{{ '✅' if action.completed else '⬜' }}</button>
+                    </form>
+                    <span class="action-desc">{{ action.description }}</span>
+                    <span class="action-type tag {{ action.action_type }}">{{ action.action_type }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+            <div class="plan-actions">
+                <a href="{{ url_for('share_plan', plan_id=plan_detail.id) }}" class="btn-primary">Share This Plan</a>
+                <form method="POST" action="{{ url_for('delete_plan', plan_id=plan_detail.id) }}" style="display:inline;">
+                    <button type="submit" class="btn-danger" onclick="return confirm('Delete this plan?')">Delete Plan</button>
+                </form>
+            </div>
+            <a href="{{ url_for('dashboard') }}" class="btn-secondary">Back to all plans</a>
+        </section>
+        {% else %}
+        <!-- All Plans List -->
+        <section class="plans-list">
+            <h2>📅 Your Offset Plans</h2>
+            {% if plans %}
+                <div class="plan-grid">
+                {% for plan in plans %}
+                    <div class="plan-card">
+                        <h3>Week of {{ plan.week_start }}</h3>
+                        <p>Footprint: {{ plan.total_footprint }} kg CO2</p>
+                        <p>Actions: {{ plan.actions|length }} | Completed: {{ plan.actions|selectattr('completed')|list|length }}</p>
+                        <a href="{{ url_for('view_plan', plan_id=plan.id) }}" class="btn-primary">View Plan</a>
+                    </div>
+                {% endfor %}
+                </div>
+            {% else %}
+                <p class="empty">No plans yet. Generate your first one above!</p>
+            {% endif %}
+        </section>
+        {% endif %}
+    </div>
+    <script>
+        // AJAX toggle for action complete
+        document.querySelectorAll('.toggle-form').forEach(form => {
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const actionId = form.action.split('/').slice(-2, -1)[0];
+                const response = await fetch(`/action/${actionId}/toggle`, {
+                    method: 'POST',
+                    headers: {'X-CSRFToken': '{{ csrf_token() }}'}
+                });
+                const data = await response.json();
+                const btn = form.querySelector('.toggle-btn');
+                const li = form.closest('.action-item');
+                if (data.completed) {
+                    btn.textContent = '✅';
+                    li.classList.add('completed');
+                } else {
+                    btn.textContent = '⬜';
+                    li.classList.remove('completed');
+                }
+            });
+        });
+    </script>
+</body>
+</html>
